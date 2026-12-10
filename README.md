@@ -1,418 +1,393 @@
-# Learning by Cheating
+# Structured Residual Reinforcement Learning for Learning by Cheating
 
-This repo is the implemention of paper Learning by Cheating in CARLA 0.9.6.
+**ROB 535 — Self-Driving Cars | University of Michigan | Fall 2026**
 
-![teaser](figs/fig1.png)
-> [**Learning by Cheating**](https://arxiv.org/abs/1912.12294)    
-> Dian Chen, Brady Zhou, Vladlen Koltun, Philipp Kr&auml;henb&uuml;hl,        
-> [Conference on Robot Learning](https://www.robot-learning.org) (CoRL 2019)      
-> _arXiv 1912.12294_
+A research extension of [Learning by Cheating (LBC)](https://github.com/dotchen/LearningByCheating) investigating whether a reinforcement learning policy can improve the closed-loop behavior of a frozen imitation-learned driving policy by refining its predicted waypoints. This repository adapts LBC to CARLA 0.9.16 and includes the residual PPO implementation, controlled experiments, exploratory experiments, and evaluation tools.
 
-Code in CARLA 0.9.5 is coming soon.
+## Overview
 
-
-## Reference
-If you find this repo to be useful in your research, please consider citing our work
+```mermaid
+flowchart LR
+    RGB[RGB camera] --> LBC[Frozen LBC student]
+    LBC --> WP[Five predicted waypoints]
+    LBC --> F[Frozen visual features]
+    WP --> PPO[Residual PPO]
+    F --> PPO
+    S[Speed and navigation command] --> PPO
+    PPO --> R[Waypoint refinement]
+    WP --> R
+    R --> C[Existing circle-fit and PID controller]
+    C --> CARLA[CARLA vehicle]
 ```
+
+The student is trained through privileged teacher–student imitation learning. During reinforcement learning, the student and low-level controller remain unchanged. PPO observes five predicted waypoint coordinates, vehicle speed, a four-dimensional command encoding and 3,072 pooled visual features (3,087 inputs total). The policy either predicts ten independent coordinate offsets or three structured actions: heading, lateral bend and waypoint spacing.
+
+The structured transformation, with normalized actions in [-1, 1], is:
+
+- Rotate the original waypoints by the heading action times the heading limit.
+- Add a lateral bend proportional to `(i / 5)**2` for waypoint `i = 1,...,5`.
+- Multiply the transformed waypoints by `1 + 0.2 * spacing_action`.
+
+The difference between transformed and original waypoints is the residual. Zero action preserves the original predictions. The reward includes progress, tracking error, heading error, residual action cost, lane invasion, red-light violations, failure and success. Full-route tracking uses the CARLA planner route during training, not as an additional policy input.
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `bird_view/`, `training/`, `benchmark/`, `PythonAPI/` | Adapted original LBC implementation |
+| `data_collector.py` | Expert trajectory collection |
+| `requirements_lbc_working.txt` | Working environment snapshot |
+| `residual_rl/carla_env.py` | Closed-loop Gymnasium environment |
+| `residual_rl/structured_actions.py` | Structured waypoint transformation |
+| `residual_rl/phase2_env.py` | Controlled full-route reward variant |
+| `residual_rl/train_ppo_phase2.py` | A–D training |
+| `residual_rl/train_ppo_phase3.py` | E training |
+| `residual_rl/final_evaluation.py` | Shared evaluation and trajectory logging |
+| `residual_rl/evaluate_phase*.py` | Experiment-specific evaluation entry points |
+| `research_archive/phase2_splits/` | Fixed train, validation and test routes |
+| `results/runs/` | Archived experiment summaries and configurations |
+| `plot_*.py` | Qualitative plotting utilities |
+
+## Reproducibility status
+
+The controlled PPO training and evaluation commands below were checked against the archived experiment source. The original simulator, datasets and trained weights are not included in ordinary Git commits. **Exact reproduction of the reported numbers requires the original frozen student checkpoint and its configuration.** Retraining the student or simulator trajectories can change the results. The imitation-learning commands below are a reconstruction recipe; original collection and teacher/warm-up settings have not all been recovered, and the complete clean-install workflow has not been independently tested. See the artifact checklist at the end.
+
+## 1. Environment setup
+
+The main experiments ran on Ubuntu 24.04, Python 3.12 and an NVIDIA RTX 4060 (8 GB). PPO uses CPU while the LBC model can use CUDA. Allow substantial disk space for CARLA, datasets and checkpoints. The extended PPO runs took roughly several hours each on the original machine.
+
+Install CARLA **0.9.16** separately using the [official CARLA repository](https://github.com/carla-simulator/carla). Do not use the original LBC 0.9.6 quick-start instructions for this extension.
+
+```bash
+git clone https://github.com/nicobetancur-mich/lbc-residual-rl.git
+cd lbc-residual-rl
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements_lbc_working.txt
+export PYTHONPATH="$PWD:$PWD/PythonAPI:${PYTHONPATH:-}"
+```
+
+The requirements snapshot may contain machine-specific packages or CUDA builds. If installation fails, resolve those entries for your OS/GPU and install the CARLA Python API matching your server version. The working environment used NumPy 1.26.4 and OpenCV 4.11.0.86. Verify PyTorch and torchvision compatibility rather than upgrading blindly. Check whether `stable-baselines3` and `gymnasium` are included in the snapshot; if absent, install compatible versions and record them. The exact final PPO package lock still needs to be published.
+
+```bash
+python - <<'PY'
+import carla, torch, torchvision, numpy, cv2, gymnasium, stable_baselines3
+print('CUDA available:', torch.cuda.is_available())
+print('PyTorch:', torch.__version__)
+print('NumPy:', numpy.__version__)
+print('OpenCV:', cv2.__version__)
+print('SB3:', stable_baselines3.__version__)
+PY
+```
+
+In a separate terminal, start the simulator from its installation directory:
+
+```bash
+./CarlaUE4.sh -quality-level=Epic
+```
+
+Default port: 2000. Use Town01, not Town10 or Town02. Verify client/server versions and load the map before collecting data or evaluating routes:
+
+```bash
+python - <<'PY'
+import carla
+client = carla.Client('localhost', 2000)
+client.set_timeout(60.0)
+print(client.get_client_version(), client.get_server_version())
+client.load_world('Town01')
+print(client.get_world().get_map().name)
+PY
+```
+
+Run only one training/evaluation process against this simulator at a time. For each new terminal, activate the environment and set `PYTHONPATH` again.
+
+## 2. Obtain or train the LBC baseline
+
+### Recommended: use the original trained student
+
+Place the original student weights and accompanying JSON configuration at:
+
+```text
+runs/student_phase1_town01_clear/model-16.th
+runs/student_phase1_town01_clear/config.json
+```
+
+The PPO trainer records the SHA-256 of the student weights in its run configuration. Compare the downloaded checkpoint against the archived configurations in `results/` before starting. Checkpoints are not currently provided by this README; they must be published separately by the project team.
+
+### Alternative: retrain the teacher and student
+
+The original study used Town01, clear weather, no NPC vehicles/pedestrians, and 39,232 raw training frames and 5,384 raw validation frames (38,607 and 5,284 usable samples). Five future waypoints were predicted with dataset gap 5. The collector should create independent LMDB episodes under `data/town01_clear/train` and `data/town01_clear/val`.
+
+Inspect the current collector options and weather/map settings first:
+
+```bash
+python data_collector.py --help
+```
+
+Example collection recipe (episode counts and lengths below are **suggested starting values**, not the recovered original command; verify clear weather in the collector before running):
+
+```bash
+python data_collector.py --dataset_path data/town01_clear/train \
+  --n_episodes 20 --frames_per_episode 2000 --frame_skip 1 \
+  --n_vehicles 0 --n_pedestrians 0 --port 2000 --nodisplay
+python data_collector.py --dataset_path data/town01_clear/val \
+  --n_episodes 3 --frames_per_episode 2000 --frame_skip 1 \
+  --n_vehicles 0 --n_pedestrians 0 --port 2000 --nodisplay
+```
+
+Keep train/validation episodes separate. Inspect actual frame counts, weather, command distribution and waypoint validity; collection may end early. Adjust episode counts to reach the target dataset size. Do not assume this recreates the same dataset.
+
+Train a privileged teacher, then a camera student in two stages, 16 epochs each. The following uses the recorded CLI names and the verified final student settings. Teacher and warm-up batch sizes/augmentation below are proposed starting settings rather than verified original values. Prefer archived original `config.json` files once released. Run from repository root; check each script's `--help` before execution.
+
+```bash
+python training/train_birdview.py \
+  --dataset_dir data/town01_clear --log_dir runs/teacher_town01_clear \
+  --max_epoch 16 --batch_size 32 --lr 0.0001
+
+python training/train_image_phase0.py \
+  --dataset_dir data/town01_clear --log_dir runs/student_phase0_town01_clear \
+  --teacher_path runs/teacher_town01_clear/model-16.th \
+  --max_epoch 16 --batch_size 8 --augment None --pretrained
+
+python training/train_image_phase1.py \
+  --dataset_dir data/town01_clear --log_dir runs/student_phase1_town01_clear \
+  --teacher_path runs/teacher_town01_clear/model-16.th \
+  --ckpt runs/student_phase0_town01_clear/model-16.th \
+  --max_epoch 16 --batch_size 8 --batch_aug 1 --augment None \
+  --speed_noise 0 --fixed_offset 4 --lr 0.0001 --log_iterations 100
+```
+
+Verify the resulting student config: ResNet34, `image_ss`, RGB 384 x 160, FOV 90°, fixed offset 4 m, five waypoints, gap 5, batch size 8, no phase-1 augmentation, no speed noise. The original study did not run the LBC online DAgger stage. Keep the student frozen for all PPO comparisons.
+
+## 3. Verify the residual implementation
+
+```bash
+python -m residual_rl.test_phase2_geometry
+python -m residual_rl.test_equivalence
+python -m residual_rl.test_phase2_live --help
+```
+
+The live test requires a running simulator and the baseline checkpoint. Inspect the live-test CLI and run it before starting the full experiments. The geometry tests check route projection, invalid geometry and zero residual behavior.
+
+## 4. Controlled experimental design
+
+| Arm | Actions | Tracking reward | Heading limit | Bend limit |
+|---|---:|---|---:|---:|
+| A | 10 independent | Original lane | — | — |
+| B | 3 structured | Original lane | ±5° | ±0.5 m |
+| C | 10 independent | Full route | — | — |
+| D | 3 structured | Full route | ±5° | ±0.5 m |
+| E (exploratory) | 3 structured | Full route | ±10° | ±1.0 m |
+
+Independent actions have a ±0.5 m per-coordinate limit. Structured spacing is ±20%. Use the checked-in route splits (40 train, 10 validation, 10 test, balanced turning/non-turning). Do not regenerate them for comparison with the published results. Routes have disjoint endpoints across splits but may share road segments.
+
+Common PPO settings: seed 42, actor/critic MLP [64,64] with Tanh, learning rate 1e-4, rollout 2,048, batch 256, 5 epochs, gamma 0.99, GAE lambda 0.95, clip 0.2, target KL 0.03, entropy coefficient 0, value coefficient 0.5, gradient norm limit 0.5, initial action standard deviation 0.1 and zero-initialized deterministic action head. Maximum episode length 2,000 steps. Lane reward weight 0.5 and invasion penalty 2 are unchanged between A–D.
+
+### Pilot runs: 51,200 timesteps
+
+```bash
+for arm in A B C D; do
+  python -u -m residual_rl.train_ppo_phase2 \
+    --arm "$arm" --steps 51200 --seed 42 \
+    --routes-file research_archive/phase2_splits/train.txt \
+    --output "runs/phase2/${arm}_seed42_pilot" || break
+done
+```
+
+### Extended runs: 204,800 timesteps
+
+Train B, C and D from scratch (not by continuing the pilot runs):
+
+```bash
+for arm in B C D; do
+  python -u -m residual_rl.train_ppo_phase2 \
+    --arm "$arm" --steps 204800 --seed 42 \
+    --routes-file research_archive/phase2_splits/train.txt \
+    --output "runs/phase2/${arm}_seed42_200k" || break
+done
+```
+
+The original A run was interrupted at 145,408 steps and resumed for 59,392. To approximate that original schedule and satisfy the evaluation wrappers' checkpoint paths:
+
+```bash
+python -u -m residual_rl.train_ppo_phase2 \
+  --arm A --steps 145408 --seed 42 \
+  --routes-file research_archive/phase2_splits/train.txt \
+  --output runs/phase2/A_seed42_200k
+
+python -u -m residual_rl.train_ppo_phase2 \
+  --arm A --steps 59392 --seed 42 \
+  --routes-file research_archive/phase2_splits/train.txt \
+  --resume runs/phase2/A_seed42_200k/checkpoints/ppo_residual_145408_steps.zip \
+  --output runs/phase2/A_seed42_200k_resumed
+```
+
+Alternatively train A uninterrupted for 204,800 steps and update the A checkpoint paths in `evaluate_phase2_200k.py` and `evaluate_phase2_test.py`. Report the changed protocol. Checkpoints are saved before the PPO update; continuation does not restore all simulator/RNG state. The training output directory must not already exist.
+
+Monitor training with `tensorboard --logdir runs/phase2`. Check `final_model.zip`, `config.json`, `monitor.csv` and TensorBoard logs in each output directory before evaluating. An interrupted process may return without a final checkpoint, so verify completion explicitly.
+
+## 5. Evaluate the controlled experiments
+
+All policies use deterministic PPO inference in the same evaluator. Each evaluation uses ten routes repeated three times (30 episodes per policy). The repetition labels are 42, 43, 44; these do not guarantee independently seeded simulator scenarios. Use fresh output directories for new evaluations to avoid accidentally reusing prior episode summaries.
+
+```bash
+python -u -m residual_rl.evaluate_phase2 \
+  --routes-file research_archive/phase2_splits/validation.txt \
+  --repeats 3 --output runs/phase2/validation_evaluation
+
+# Original extended validation was split into two jobs.
+python -u -m residual_rl.evaluate_phase2_200k \
+  --routes-file research_archive/phase2_splits/validation.txt \
+  --repeats 3 --output runs/phase2/validation_200k
+python -u -m residual_rl.evaluate_phase2_C_200k \
+  --routes-file research_archive/phase2_splits/validation.txt \
+  --repeats 3 --output runs/phase2/validation_C_200k
+
+python -u -m residual_rl.evaluate_phase2_test \
+  --routes-file research_archive/phase2_splits/test.txt \
+  --repeats 3 --output runs/phase2/test_200k
+```
+
+## 6. Exploratory experiment E
+
+E was designed after inspecting the controlled test results. It doubles heading and bend limits while keeping D's reward, spacing and training budget. It is not an independent confirmatory test. The wrapper changes the constants in memory; do not edit the shared defaults when reproducing A–D.
+
+```bash
+python -u -m residual_rl.train_ppo_phase3
+
+python -u -m residual_rl.evaluate_phase3 \
+  --routes-file research_archive/phase2_splits/validation.txt \
+  --repeats 3 --output runs/phase3/validation_E_200k
+python -u -m residual_rl.evaluate_phase3 \
+  --routes-file research_archive/phase2_splits/test.txt \
+  --repeats 3 --output runs/phase3/test_E_200k
+```
+
+The wrapper writes `runs/phase3/E_seed42_200k/final_model.zip` and `phase3_config.json`. Always evaluate E with its wrapper, since loading the weights alone does not restore its expanded action limits.
+
+## 7. Preliminary experiments (Phase I)
+
+The earlier V3/V4/V5 trainers and evaluator are retained for historical comparison. V3 used independent offsets, V4 structured actions, and V5 changed several reward terms simultaneously. They are not the controlled factorial study. The original evaluator expects the following model paths:
+
+```text
+runs/ppo_residual_town01_v3_extended/final_model.zip
+runs/ppo_residual_town01_v4/final_model.zip
+runs/ppo_residual_town01_v5/checkpoints/ppo_residual_6144_steps.zip
+runs/ppo_residual_town01_v5_extended/final_model.zip
+```
+
+Use the `train_ppo_v3`, `train_ppo_v4`, `train_ppo_v5`, and `train_ppo_v5_extended` modules with their `--help` options. Original final budgets were 30,720 (V3/V4), 6,144 (initial V5) and 51,200 (extended V5). The exact historical V3 continuation sequence is not verified here. The original summaries are in `research_archive/`.
+
+With the original checkpoints available:
+
+```bash
+python -u -m residual_rl.final_evaluation \
+  --repeats 1 --output runs/final_evaluation_development
+python -u -m residual_rl.final_evaluation \
+  --routes-file residual_rl/heldout_routes.txt \
+  --repeats 3 --output runs/final_evaluation_heldout
+```
+
+The development routes overlap preliminary PPO training routes. The held-out split is separate by route pair, not necessarily by road segment.
+
+## 8. Results
+
+The main controlled and exploratory results below are from the archived evaluation summaries, not the original LBC benchmark. Success and collision rates are episode-level percentages; CTE is mean moving route cross-track error in meters, averaged across episodes including failures.
+
+### Validation — 51,200 steps
+
+| Policy | Success (%) | Collision (%) | Completion (%) | Mean CTE (m) | Median CTE (m) |
+|---|---:|---:|---:|---:|---:|
+| LBC | 70.0 | 30.0 | 80.0 | 0.658 | 0.634 |
+| A | 70.0 | 30.0 | 81.6 | 0.640 | 0.694 |
+| B | 53.3 | 46.7 | 72.9 | 1.023 | 0.686 |
+| C | 63.3 | 36.7 | 76.8 | 0.698 | 0.672 |
+| D | 70.0 | 30.0 | 81.9 | 0.547 | 0.582 |
+
+### Validation — 204,800 steps
+
+| Policy | Success (%) | Collision (%) | Completion (%) | Mean CTE (m) | Median CTE (m) |
+|---|---:|---:|---:|---:|---:|
+| LBC | 63.3 | 36.7 | 78.6 | 2.128 | 0.746 |
+| A | 73.3 | 26.7 | 79.5 | 0.666 | 0.589 |
+| B | 76.7 | 23.3 | 86.0 | 0.543 | 0.547 |
+| C | 70.0 | 30.0 | 83.2 | 0.617 | 0.584 |
+| D | 76.7 | 23.3 | 88.3 | 0.515 | 0.497 |
+| E | 93.3 | 6.7 | 94.4 | 0.461 | 0.377 |
+
+### Test — 204,800 steps
+
+| Policy | Success (%) | Collision (%) | Completion (%) | Mean CTE (m) | Median CTE (m) |
+|---|---:|---:|---:|---:|---:|
+| LBC | 60.0 | 40.0 | 72.6 | 0.989 | 0.651 |
+| A | 66.7 | 30.0 | 78.5 | 1.232 | 0.605 |
+| B | 63.3 | 30.0 | 77.9 | 1.751 | 0.472 |
+| C | 66.7 | 33.3 | 78.0 | 2.016 | 0.601 |
+| D | 66.7 | 30.0 | 79.9 | 4.006 | 0.553 |
+| E | 73.3 | 23.3 | 79.9 | 1.101 | 0.321 |
+
+The study completed 760 formal evaluation episodes and 1,228,800 PPO interaction steps across the nine controlled/exploratory runs. E achieved 93.3% validation and 73.3% test success, compared with 63.3% and 60.0% for the corresponding LBC baseline. However, mean test CTE was worse than baseline, and sustained stopping increased in E on the test set. Extreme deviations materially affect mean CTE, especially D on the test set and LBC in extended validation. These results are descriptive, not statistically established improvements.
+
+## 9. Reproduce the analysis and visualizations
+
+Each evaluation writes `summary.csv`, per-step files in `episodes/`, reference routes in `references/`, and evaluation configuration metadata. Archived summaries under `results/runs/` can be analyzed without CARLA or checkpoints. For example:
+
+```bash
+python - <<'PY'
+import pandas as pd
+from pathlib import Path
+for path in sorted(Path('results/runs').glob('phase*/**/summary.csv')):
+    df = pd.read_csv(path)
+    cols = ['success', 'collision', 'route_completion', 'moving_route_cte']
+    if not {'model', *cols}.issubset(df.columns):
+        continue
+    print('\n', path)
+    print(df.groupby('model')[cols].mean().round(4))
+PY
+```
+
+To regenerate qualitative plots after evaluating the corresponding runs:
+
+```bash
+python plot_waypoint_corrections.py
+python plot_max_right_turn.py
+python plot_closed_loop.py
+```
+
+These scripts use recorded ego-frame predictions and world-frame vehicle positions, not generated illustrations. They select qualitative examples and are not representative statistical samples. Check each script's input paths before running.
+
+## 10. Limitations and artifact release checklist
+
+- One PPO training seed per configuration/budget; simulator behavior is not fully deterministic.
+- Town01 clear-weather experiments without NPC traffic do not establish cross-town, weather, or traffic generalization.
+- Original lane error can be zero inside junctions; full-route projection can produce extreme errors on route departures. Mean CTE depends on the portion of the route actually traversed.
+- E was developed after the controlled test was inspected. A new independent test split is needed for confirmation.
+- Normalized action penalties do not equalize physical residual magnitudes across parameterizations or action limits.
+- Some observed corrections are small and similar across frames. A fixed-bias control experiment would help distinguish state-dependent policy benefits from systematic bias correction.
+
+Before claiming exact end-to-end reproducibility, release the following alongside the source (e.g., a GitHub Release or an external research data archive):
+
+- Original frozen student `model-16.th` and `config.json`, teacher and phase-0 checkpoints/configs.
+- Original train/validation LMDB data or the exact collection commands, seeds, weather and episode manifest.
+- All original PPO final checkpoints and the A resume and V5 early checkpoints.
+- Final Python dependency lock (`python -m pip freeze`), Python version, simulator version and CUDA/PyTorch build information.
+- Raw evaluation summaries, trajectory/reference CSVs, training scalar exports, and SHA-256 checksums for released weights.
+- Final paper, poster, and author/contribution information approved by the team.
+
+Until these are available, the repository supports inspection and protocol reproduction, but exact numerical replication cannot be guaranteed.
+
+## Attribution and license
+
+This project builds on Learning by Cheating by Dian Chen, Brady Zhou, Vladlen Koltun and Philipp Krähenbühl. Original source: [dotchen/LearningByCheating](https://github.com/dotchen/LearningByCheating). Paper: [arXiv:1912.12294](https://arxiv.org/abs/1912.12294). The upstream documentation is preserved separately as `README_LBC_ORIGINAL.md` when installing this README. Retain the original `LICENSE` and third-party copyright notices. The original LBC benchmark numbers should not be attributed to this extension.
+
+```bibtex
 @inproceedings{chen2019lbc,
-  author    = {Chen, Dian and Zhou, Brady and Koltun, Vladlen and Kr\"ahenb\"uhl, Philipp},
-  title     = {Learning by Cheating},
+  author = {Chen, Dian and Zhou, Brady and Koltun, Vladlen and Kr\"ahenb\"uhl, Philipp},
+  title = {Learning by Cheating},
   booktitle = {Conference on Robot Learning (CoRL)},
-  year      = {2019},
+  year = {2019}
 }
 ```
 
-## Updates
-* (March 2022) Checkout our latest follow-up work: [LAV](https://github.com/dotchen/LAV)!
-* (May 2021) Checkout our latest follow-up work: [World on Rails](https://github.com/dotchen/WorldOnRails) 
-* (2020) Checkout our submission to the [2020 CARLA Challenge](https://github.com/bradyz/2020_CARLA_challenge)!
-
-## Video
-For a summarization of this project, please checkout our [video](https://youtu.be/u9ZCxxD-UUw).
-
-## Installation
-Please refer to [INSTALL.md](INSTALL.md) for setup instructions. 
-
-### Quick start
-We provide a quick script [here](quick_start.sh) in case you would like to skip compiling and directly use the official binary release:
-
-```bash
-# Download CARLA 0.9.6
-wget http://carla-assets-internal.s3.amazonaws.com/Releases/Linux/CARLA_0.9.6.tar.gz
-mkdir carla_lbc
-tar -xvzf CARLA_0.9.6.tar.gz -C carla_lbc
-cd carla_lbc
-
-# Download LBC
-git init
-git remote add origin https://github.com/dianchen96/LearningByCheating.git
-# rename the LICENSE file to avoid conflicts during the pull
-mv LICENSE CARLA_LICENSE 
-git pull origin release-0.9.6
-wget http://www.cs.utexas.edu/~dchen/lbc_release/navmesh/Town01.bin
-wget http://www.cs.utexas.edu/~dchen/lbc_release/navmesh/Town02.bin
-mv Town*.bin CarlaUE4/Content/Carla/Maps/Nav/
-
-# Create conda environment
-conda env create -f environment.yml
-conda activate carla
-
-# Install carla client
-cd PythonAPI/carla/dist
-rm carla-0.9.6-py3.5-linux-x86_64.egg
-wget http://www.cs.utexas.edu/~dchen/lbc_release/egg/carla-0.9.6-py3.5-linux-x86_64.egg
-easy_install carla-0.9.6-py3.5-linux-x86_64.egg
-
-# Download model checkpoints
-cd ../../..
-mkdir -p ckpts/image
-cd ckpts/image
-wget http://www.cs.utexas.edu/~dchen/lbc_release/ckpts/image/model-10.th
-wget http://www.cs.utexas.edu/~dchen/lbc_release/ckpts/image/config.json
-cd ../..
-mkdir -p ckpts/priveleged
-cd ckpts/priveleged
-wget http://www.cs.utexas.edu/~dchen/lbc_release/ckpts/privileged/model-128.th
-wget http://www.cs.utexas.edu/~dchen/lbc_release/ckpts/privileged/config.json
-cd ../..
-```
-
-Once you are done with that, you need to start the Carla Server and the LbC agent.
-
-### Running the Carla Server
-
- - Open up a terminal.
- - Inside the carla directory run `./CarlaUE4.sh -fps=10 -benchmark`. 
-
-### Running the LbC Agent
-
- - Open up another terminal to run the LbC agent.
-
- - To run the LbC agent, your `PYTHONPATH` needs to be set correctly. Make sure `[CARLA PATH]/PythonAPI` is in your `PYTHONPATH`
-   If you are inside the carla_lbc directory (created above), you can run the following command.
-
-```
-export PYTHONPATH="`pwd`/PythonAPI:$PYTHONPATH" 
-```
-
- - After ensuring your `PYTHONPATH` is set correctly, run this:
-
-```
-CUDA_VISIBLE_DEVICES="0" python benchmark_agent.py --suite=town2 --model-path=ckpts/image/model-10.th --show
-```
- - Now you can see the the image model drive in the testing town!
-
-## Benchmark Results (0.9.6 w/ pedestrians fix)
-Since CARLA does not have an official 0.9+ version that supports pedestrian crossing, we modified the most up-to-date CARLA (0.9.6) to support pedestrian crossing to compare to the original benchmark.
-
-All our changes are only on the client side, and summarized below:
-
-1. Modified navigation mesh, such that pedestrians walk and "cross" the streets.
-2. Modified navigation, such that pedestrians avoid cars.
-3. Added pedestrian teleport functionality, such that they are teleported if stuck and causing a traffic jam.
-
-[Our CARLA 0.9.6](https://github.com/dianchen96/carla/tree/dev-peds)
-
-We are cleaning-up our CARLA 0.9.5 implementation, and the code is coming soon.
-
-#### Autopilot
-
-|                   | Training | New weather | New town | New town & weather  |
-|-------------------|----------|-------------|----------|---------------------|
-| CoRL Straight     |   100    |      100    |    100   |       100           |
-| CoRL Turning      |   100    |      100    |    100   |       100           |
-| CoRL Nav          |   100    |      100    |    100   |       100           |
-| CoRL Nav Dynamic  |   100    |      100    |    100   |       100           |
-
-#### Priviledged(cheating) Agent
-
-|                   | Training  | New weather | New town | New town & weather  |
-|-------------------|-----------|-------------|----------|---------------------|
-| CoRL Straight     |   100     |      100     |    100    |       100        |
-| CoRL Turning      |   100     |      100     |    100    |       100         |
-| CoRL Nav          |   100     |      100     |    99     |       100         |
-| CoRL Nav Dynamic  |   100     |      100     |    100    |       100         |
-
-#### Stage 1(purely offline) Agent
-
-|                   | Training | New weather | New town   | New town & weather  |
-|-------------------|----------|-------------|------------|---------------------|
-| CoRL Straight     |   100    |      100    |    100     |       100        |
-| CoRL Turning      |   96     |      100    |    95      |       98         |
-| CoRL Nav          |   94     |      98     |    94      |       98            |
-| CoRL Nav Dynamic  |   95     |      92     |    88      |       90           |
-
-#### Stage 2(online fine-tuned) Agent
-
-|                   | Training | New weather | New town   | New town & weather  |
-|-------------------|----------|-------------|------------|---------------------|
-| CoRL Straight     |   100    |      100    |    100     |       100           |
-| CoRL Turning      |   100    |      96     |    100     |       100           |
-| CoRL Nav          |   100    |      100    |    98      |       100           |
-| CoRL Nav Dynamic  |   100    |      100    |    99      |       100           |
-
-## Training Models
-### Data collection
-```bash
-python data_collector.py --dataset_path=[PATH]
-```
-Use `--n_episodes` to select the number of trajectories you want to collect. Make sure `[CARLA PATH]/PythonAPI` is in your python path, or add `PYTHONPATH=[CARLA PATH]/PythonAPI` before the call.
-
-### Train a privileged agent
-```bash
-cd training
-python train_birdview.py --dataset_path=[DATA PATH] --log_dir=[LOG DIR]
-```
-- `--dataset_path` expects a folder that contains a `train` and a `val` subdirectory, where each of these should contain `.lmdb` trajectory files collected from the data collection script.
-
-- `--log_dir` will store the model checkpoints, the hyperparameter configurations, and the training losses and visualizations. You can track your model using `tensorboard --log_dir [LOG_DIR]` to monitor the progress. You should expect a validation loss smaller than `5e-3` for a well trained a privileged model.
-
-<img src=figs/birdview.png height="40%" width="40%">
-
-
-### Train an image agent
-#### Stage 0 (warm-up)
-```bash
-cd training
-python train_image_phase0.py --dataset_path=[DATA PATH] --log_dir=[LOG DIR] --pretrained --teacher_path=[TEACHER PATH]
-```
-- `--teacher_path` expects the path to a privileged agent `.th` checkpoint. Make sure `config.json` from priveleged agent trainig lies in the same directory as the checkpoint
-
-
-#### Stage 1
-```bash
-cd training
-python train_image_phase1.py --dataset_path=[DATA PATH] --log_dir=[LOG DIR] --teacher_path=[TEACHER PATH] --ckpt=[CKPT PATH]
-```
-- `--ckpt` expects the path to the stage 0 `.th` checkpoint.
-
-#### Stage 2 (dagger)
-```bash
-cd training
-python train_image_phase2.py --teacher_path=[TEACHER PATH] --ckpt=[CKPT PATH] --log_dir=[LOG DIR]
-```
-
-- `--ckpt` expects the path to the stage 1 `.th` checkpoint.
-
-For all stages you can track your model using `tensorboard --log_dir [LOG_DIR]` to monitor the progress. 
-<img src=figs/image_phase1.png>
-
-#### Note
-Due to randomness, the retrained model will not be the same as the published, and you will likely need to retune the controller parameters.
-
-### Benchmarking models
-1. Start a CARLA server instance `./Carla.sh -fps=10 -benchmark -world-port=[PORT NUM]`
-2. Run `python benchmark_agent.py --suite=[SUITE NAME] --port=[PORT NUM] --model_path=[MODEL PATH]`. This will create a `summary.csv` in `/benchmark` and benchmarking videos in `/benchmark/[SUITE NAME]`.
-3. Once benchmarking is done, use `python view_benchmark_results.py [MODEL_PATH]/benchmark/[MODEL NAME]` to print a results table like the ones shown below.
-
-####
-Note that CARLA is non-deterministic, since currently we cannot control the random seeds in the server. Our client-side random seed makes sure the other vehicles have deterministic initial positions, but the decision of whether to turn left or right at intersections is non-deterministic.
-
-## Detailed Benchmark Results
-### Autopilot
-```
-╔Performance of autopilot════════════╦═════════╦═══════╗
-║ Suite Name          ║ Success Rate ║ Total   ║ Seeds ║
-╠═════════════════════╬══════════════╬═════════╬═══════╣
-║ FullTown01-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v2       ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown01-v3       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v4       ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown02-v2       ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v3       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown02-v4       ║ 100          ║ 50/50   ║ 0     ║
-║ NoCrashTown01-v1    ║ 100.0 ± 0.0  ║ 300/300 ║ 0,1,2 ║
-║ NoCrashTown01-v2    ║ 100.0 ± 0.0  ║ 150/150 ║ 0,1,2 ║
-║ NoCrashTown01-v3    ║ 98.7 ± 0.6   ║ 296/300 ║ 0,1,2 ║
-║ NoCrashTown01-v4    ║ 99.3 ± 1.2   ║ 149/150 ║ 0,1,2 ║
-║ NoCrashTown01-v5    ║ 86.3 ± 3.2   ║ 259/300 ║ 0,1,2 ║
-║ NoCrashTown01-v6    ║ 82.7 ± 6.1   ║ 124/150 ║ 0,1,2 ║
-║ NoCrashTown02-v1    ║ 100.0 ± 0.0  ║ 300/300 ║ 0,1,2 ║
-║ NoCrashTown02-v2    ║ 100.0 ± 0.0  ║ 150/150 ║ 0,1,2 ║
-║ NoCrashTown02-v3    ║ 99.0 ± 1.0   ║ 297/300 ║ 0,1,2 ║
-║ NoCrashTown02-v4    ║ 98.0 ± 2.0   ║ 147/150 ║ 0,1,2 ║
-║ NoCrashTown02-v5    ║ 60.0 ± 2.6   ║ 180/300 ║ 0,1,2 ║
-║ NoCrashTown02-v6    ║ 58.7 ± 7.6   ║ 88/150  ║ 0,1,2 ║
-║ StraightTown01-v1   ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown01-v2   ║ 100          ║ 50/50   ║ 0     ║
-║ StraightTown02-v1   ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown02-v2   ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown01-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ TurnTown01-v2       ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown02-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ TurnTown02-v2       ║ 100          ║ 50/50   ║ 0     ║
-╚═════════════════════╩══════════════╩═════════╩═══════╝
-```
-
-### Priviledged(cheating) Agent
-[Model checkpoints](http://cs.utexas.edu/~dchen/lbc_release/ckpts/privileged/privileged.zip)
-
-```
-╔Performance of model-512════════════╦═════════╦═══════╗
-║ Suite Name          ║ Success Rate ║ Total   ║ Seeds ║
-╠═════════════════════╬══════════════╬═════════╬═══════╣
-║ FullTown01-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v2       ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown01-v3       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v4       ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown02-v2       ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v3       ║ 99           ║ 99/100  ║ 0     ║
-║ FullTown02-v4       ║ 100          ║ 50/50   ║ 0     ║
-║ NoCrashTown01-v1    ║ 100.0 ± 0.0  ║ 300/300 ║ 0,1,2 ║
-║ NoCrashTown01-v2    ║ 100.0 ± 0.0  ║ 150/150 ║ 0,1,2 ║
-║ NoCrashTown01-v3    ║ 96.3 ± 3.1   ║ 289/300 ║ 0,1,2 ║
-║ NoCrashTown01-v4    ║ 97.3 ± 3.1   ║ 146/150 ║ 0,1,2 ║
-║ NoCrashTown01-v5    ║ 80.2 ± 4.9   ║ 239/298 ║ 0,1,2 ║
-║ NoCrashTown01-v6    ║ 81.3 ± 5.8   ║ 122/150 ║ 0,1,2 ║
-║ NoCrashTown02-v1    ║ 100.0 ± 0.0  ║ 300/300 ║ 0,1,2 ║
-║ NoCrashTown02-v2    ║ 100.0 ± 0.0  ║ 150/150 ║ 0,1,2 ║
-║ NoCrashTown02-v3    ║ 95.0 ± 1.0   ║ 285/300 ║ 0,1,2 ║
-║ NoCrashTown02-v4    ║ 93.3 ± 2.3   ║ 140/150 ║ 0,1,2 ║
-║ NoCrashTown02-v5    ║ 45.5 ± 8.4   ║ 135/297 ║ 0,1,2 ║
-║ NoCrashTown02-v6    ║ 45.3 ± 9.5   ║ 68/150  ║ 0,1,2 ║
-║ StraightTown02-v1   ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown02-v2   ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown02-v1       ║ 100          ║ 100/100 ║ 0     ║
-║ TurnTown02-v2       ║ 100          ║ 50/50   ║ 0     ║
-╚═════════════════════╩══════════════╩═════════╩═══════╝
-```
-
-### Stage 1(purely offline) Agent
-
-```
-╔Performance of model-32═══════════╦═════════╦═══════╗
-║ Suite Name        ║ Success Rate ║ Total   ║ Seeds ║
-╠═══════════════════╬══════════════╬═════════╬═══════╣
-║ FullTown01-v1     ║ 93           ║ 93/100  ║ 0     ║
-║ FullTown01-v2     ║ 98           ║ 49/50   ║ 0     ║
-║ FullTown01-v3     ║ 94           ║ 94/100  ║ 0     ║
-║ FullTown01-v4     ║ 96           ║ 48/50   ║ 0     ║
-║ FullTown02-v1     ║ 94           ║ 94/100  ║ 0     ║
-║ FullTown02-v2     ║ 96           ║ 48/50   ║ 0     ║
-║ FullTown02-v3     ║ 92           ║ 92/100  ║ 0     ║
-║ FullTown02-v4     ║ 94           ║ 47/50   ║ 0     ║
-║ NoCrashTown01-v1  ║ 88.3 ± 1.5   ║ 265/300 ║ 0,1,2 ║
-║ NoCrashTown01-v2  ║ 91.3 ± 3.1   ║ 137/150 ║ 0,1,2 ║
-║ NoCrashTown01-v3  ║ 74.3 ± 3.8   ║ 223/300 ║ 0,1,2 ║
-║ NoCrashTown01-v4  ║ 71.3 ± 4.6   ║ 107/150 ║ 0,1,2 ║
-║ NoCrashTown01-v5  ║ 27.7 ± 3.5   ║ 83/300  ║ 0,1,2 ║
-║ NoCrashTown01-v6  ║ 24.7 ± 2.3   ║ 37/150  ║ 0,1,2 ║
-║ NoCrashTown02-v1  ║ 85.0 ± 2.6   ║ 255/300 ║ 0,1,2 ║
-║ NoCrashTown02-v2  ║ 80.7 ± 2.3   ║ 121/150 ║ 0,1,2 ║
-║ NoCrashTown02-v3  ║ 64.3 ± 4.0   ║ 193/300 ║ 0,1,2 ║
-║ NoCrashTown02-v4  ║ 60.0 ± 4.0   ║ 90/150  ║ 0,1,2 ║
-║ NoCrashTown02-v5  ║ 11.7 ± 2.3   ║ 35/300  ║ 0,1,2 ║
-║ NoCrashTown02-v6  ║ 11.3 ± 3.1   ║ 17/150  ║ 0,1,2 ║
-║ StraightTown01-v1 ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown01-v2 ║ 100          ║ 50/50   ║ 0     ║
-║ StraightTown02-v1 ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown02-v2 ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown01-v1     ║ 96           ║ 96/100  ║ 0     ║
-║ TurnTown01-v2     ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown02-v1     ║ 97           ║ 97/100  ║ 0     ║
-║ TurnTown02-v2     ║ 100          ║ 50/50   ║ 0     ║
-╚═══════════════════╩══════════════╩═════════╩═══════╝
-```
-
-Note that this is with different controller parameters from what we submitted for CoRL2019, yielding slightly different numbers.
-
-The original raw numbers are shown below
-
-```
-╔Performance of model-32═══════════╦═════════╦═══════╗
-║ Suite Name        ║ Success Rate ║ Total   ║ Seeds ║
-╠═══════════════════╬══════════════╬═════════╬═══════╣
-║ FullTown01-v1     ║ 94           ║ 94/100  ║ 0     ║
-║ FullTown01-v2     ║ 98           ║ 49/50   ║ 0     ║
-║ FullTown01-v3     ║ 95           ║ 95/100  ║ 0     ║
-║ FullTown01-v4     ║ 92           ║ 46/50   ║ 0     ║
-║ FullTown02-v1     ║ 94           ║ 94/100  ║ 0     ║
-║ FullTown02-v2     ║ 98           ║ 49/50   ║ 0     ║
-║ FullTown02-v3     ║ 88           ║ 88/100  ║ 0     ║
-║ FullTown02-v4     ║ 90           ║ 45/50   ║ 0     ║
-║ StraightTown01-v1 ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown01-v2 ║ 100          ║ 50/50   ║ 0     ║
-║ StraightTown02-v1 ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown02-v2 ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown01-v1     ║ 96           ║ 96/100  ║ 0     ║
-║ TurnTown01-v2     ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown02-v1     ║ 95           ║ 95/100  ║ 0     ║
-║ TurnTown02-v2     ║ 98           ║ 49/50   ║ 0     ║
-╚═══════════════════╩══════════════╩═════════╩═══════╝
-```
-
-### Stage 2(online fine-tuned) Agent
-[Model checkpoints](http://cs.utexas.edu/~dchen/lbc_release/ckpts/image/image.zip)
-
-```
-╔Performance of model-10══════════╦═════════╦═══════╗
-║ Suite Name       ║ Success Rate ║ Total   ║ Seeds ║
-╠══════════════════╬══════════════╬═════════╬═══════╣
-║ FullTown01-v1    ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v2    ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown01-v3    ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v4    ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v1    ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown02-v2    ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v3    ║ 98           ║ 98/100  ║ 0     ║
-║ FullTown02-v4    ║ 98           ║ 49/50   ║ 0     ║
-║ NoCrashTown01-v1 ║ 99.0 ± 0.0   ║ 297/300 ║ 0,1,2 ║
-║ NoCrashTown01-v2 ║ 89.3 ± 3.1   ║ 134/150 ║ 0,1,2 ║
-║ NoCrashTown01-v3 ║ 97.3 ± 1.2   ║ 292/300 ║ 0,1,2 ║
-║ NoCrashTown01-v4 ║ 95.3 ± 3.1   ║ 143/150 ║ 0,1,2 ║
-║ NoCrashTown01-v5 ║ 70.0 ± 4.8   ║ 196/280 ║ 0,1,2 ║
-║ NoCrashTown01-v6 ║ 62.7 ± 2.3   ║ 94/150  ║ 0,1,2 ║
-║ NoCrashTown02-v1 ║ 99.0 ± 0.0   ║ 297/300 ║ 0,1,2 ║
-║ NoCrashTown02-v2 ║ 84.7 ± 3.1   ║ 127/150 ║ 0,1,2 ║
-║ NoCrashTown02-v3 ║ 93.3 ± 2.1   ║ 280/300 ║ 0,1,2 ║
-║ NoCrashTown02-v4 ║ 70.0 ± 2.0   ║ 105/150 ║ 0,1,2 ║
-║ NoCrashTown02-v5 ║ 46.1 ± 4.0   ║ 128/278 ║ 0,1,2 ║
-║ NoCrashTown02-v6 ║ 32.7 ± 9.5   ║ 49/150  ║ 0,1,2 ║
-╚══════════════════╩══════════════╩═════════╩═══════╝
-```
-Note that this is run with different controller parameters from what we submitted for CoRL2019, yielding slightly better numbers.
-
-
-The original raw numbers are shown below
-
-[Benchmark results/videos](https://drive.google.com/drive/folders/1CUb9LusS_DfofgJ0NHEfPzDVxmk6KgrR?usp=sharing)
-
-```
-╔Performance of model-10═══════════╦═════════╦═══════╗
-║ Suite Name        ║ Success Rate ║ Total   ║ Seeds ║
-╠═══════════════════╬══════════════╬═════════╬═══════╣
-║ FullTown01-v1     ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v2     ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown01-v3     ║ 100          ║ 100/100 ║ 0     ║
-║ FullTown01-v4     ║ 96           ║ 48/50   ║ 0     ║
-║ FullTown02-v1     ║ 98           ║ 98/100  ║ 0     ║
-║ FullTown02-v2     ║ 100          ║ 50/50   ║ 0     ║
-║ FullTown02-v3     ║ 99           ║ 99/100  ║ 0     ║
-║ FullTown02-v4     ║ 100          ║ 50/50   ║ 0     ║
-║ NoCrashTown01-v1  ║ 97.0 ± 1.0   ║ 291/300 ║ 0,1,2 ║
-║ NoCrashTown01-v2  ║ 86.7 ± 4.2   ║ 130/150 ║ 0,1,2 ║
-║ NoCrashTown01-v3  ║ 93.3 ± 0.6   ║ 280/300 ║ 0,1,2 ║
-║ NoCrashTown01-v4  ║ 87.3 ± 3.1   ║ 131/150 ║ 0,1,2 ║
-║ NoCrashTown01-v5  ║ 70.7 ± 4.5   ║ 212/300 ║ 0,1,2 ║
-║ NoCrashTown01-v6  ║ 63.3 ± 3.1   ║ 95/150  ║ 0,1,2 ║
-║ NoCrashTown02-v1  ║ 99.7 ± 0.6   ║ 299/300 ║ 0,1,2 ║
-║ NoCrashTown02-v2  ║ 70.0 ± 4.0   ║ 105/150 ║ 0,1,2 ║
-║ NoCrashTown02-v3  ║ 94.0 ± 3.0   ║ 281/299 ║ 0,1,2 ║
-║ NoCrashTown02-v4  ║ 62.0 ± 2.0   ║ 93/150  ║ 0,1,2 ║
-║ NoCrashTown02-v5  ║ 51.3 ± 3.1   ║ 154/300 ║ 0,1,2 ║
-║ NoCrashTown02-v6  ║ 38.7 ± 6.4   ║ 58/150  ║ 0,1,2 ║
-║ StraightTown01-v1 ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown01-v2 ║ 100          ║ 50/50   ║ 0     ║
-║ StraightTown02-v1 ║ 100          ║ 100/100 ║ 0     ║
-║ StraightTown02-v2 ║ 100          ║ 50/50   ║ 0     ║
-║ TurnTown01-v1     ║ 100          ║ 100/100 ║ 0     ║
-║ TurnTown01-v2     ║ 96           ║ 48/50   ║ 0     ║
-║ TurnTown02-v1     ║ 100          ║ 100/100 ║ 0     ║
-║ TurnTown02-v2     ║ 100          ║ 50/50   ║ 0     ║
-╚═══════════════════╩══════════════╩═════════╩═══════╝
-```
-
-## License
-This repo is released under the MIT License (please refer to the LICENSE file for details). Part of the PythonAPI and the map rendering code is borrowed from the official [CARLA](https://github.com/carla-simulator/carla) repo, which is under MIT license. The image augmentation code is borrowed from [Coiltraine](https://github.com/felipecode/coiltraine) which is released under MIT license.
+This research extension was developed for ROB 535 at the University of Michigan. AI assistance was used in code development, debugging, experimental analysis and documentation; the project team is responsible for verifying the implementation and reported results.
