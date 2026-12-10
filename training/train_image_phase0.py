@@ -22,7 +22,7 @@ import utils.bz_utils as bzu
 
 from models.birdview import BirdViewPolicyModelSS
 from models.image import ImagePolicyModelSS
-from train_util import one_hot
+from utils.train_utils import one_hot
 from utils.datasets.image_lmdb import get_image as load_data
 
 BACKBONE = 'resnet34'
@@ -244,8 +244,8 @@ def train(config):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--log_dir', required=True)
-    parser.add_argument('--log_iterations', default=1000)
-    parser.add_argument('--max_epoch', default=2)
+    parser.add_argument('--log_iterations', type=int, default=1000)
+    parser.add_argument('--max_epoch', type=int, default=2)
 
     # Model
     parser.add_argument('--pretrained', action='store_true')

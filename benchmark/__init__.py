@@ -137,6 +137,7 @@ _add('NoCrashTown02_noweather_regular', weathers=[1], n_vehicles=15, n_pedestria
 _add('NoCrashTown02_noweather_dense', weathers=[1], n_vehicles=70, n_pedestrians=200)
 
 _add('StraightTown01-noweather', n_vehicles=0, weathers=[1])
+_add('StraightTown01-rain', n_vehicles=0, weathers=[6])
 _add('TurnTown01-noweather', n_vehicles=0, weathers=[1])
 _add('FullTown01-noweather-nav', n_vehicles=0, weathers=[1])
 _add('FullTown01-noweather', n_vehicles=20, weathers=[1])

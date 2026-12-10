@@ -21,7 +21,7 @@ import utils.bz_utils as bzu
 
 from models.birdview import BirdViewPolicyModelSS
 from models.image import ImagePolicyModelSS
-from train_util import one_hot
+from utils.train_utils import one_hot
 from utils.datasets.image_lmdb import get_image as load_data
 
 BACKBONE = 'resnet34'
@@ -169,7 +169,7 @@ def train_or_eval(coord_converter, criterion, net, teacher_net, data, optim, is_
     tick = time.time()
     
     import torch.distributions as tdist
-    noiser = tdist.Normal(torch.tensor(0.0), torch.tensor(config['speed_noise']))
+    noiser = tdist.Normal(torch.tensor(0.0), torch.tensor(config['speed_noise'])) if config['speed_noise'] > 0 else None
 
     for i, (rgb_image, birdview, location, command, speed) in iterator:
         rgb_image = rgb_image.to(config['device'])
@@ -243,7 +243,7 @@ def train(config):
     ).to(config['device'])
     net.load_state_dict(torch.load(config['phase0_ckpt']))
 
-    teacher_net = BirdViewPolicyModelSS(teacher_config['model_args']['backbone'], pretrained=True, all_branch=True).to(config['device'])
+    teacher_net = BirdViewPolicyModelSS(teacher_config['model_args']['backbone'], pretrained=False, all_branch=True).to(config['device'])
     teacher_net.load_state_dict(torch.load(config['teacher_args']['model_path']))
     teacher_net.eval()
 
@@ -266,8 +266,8 @@ def train(config):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--log_dir', required=True)
-    parser.add_argument('--log_iterations', default=1000)
-    parser.add_argument('--max_epoch', default=256)
+    parser.add_argument('--log_iterations', type=int, default=1000)
+    parser.add_argument('--max_epoch', type=int, default=256)
 
     # Model
     parser.add_argument('--pretrained', action='store_true')

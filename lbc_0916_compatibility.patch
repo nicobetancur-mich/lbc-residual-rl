@@ -1,0 +1,243 @@
+diff --git a/PythonAPI/agents/navigation/agent.py b/PythonAPI/agents/navigation/agent.py
+index eea0db6..80ba042 100644
+--- a/PythonAPI/agents/navigation/agent.py
++++ b/PythonAPI/agents/navigation/agent.py
+@@ -59,7 +59,7 @@ class Agent(object):
+             except RuntimeError as e:
+                 print(e)
+ 
+-        self._road_map = imread(osp.join(osp.dirname(__file__), '%s.png' % self._map.name))
++        self._road_map = imread(osp.join(osp.dirname(__file__), '%s.png' % osp.basename(self._map.name)))
+ 
+     def run_step(self, inputs=None, debug=False):
+         """
+@@ -87,7 +87,7 @@ class Agent(object):
+                  - traffic_light is the object itself or None if there is no
+                    red traffic light affecting us
+         """
+-        if self._map.name == 'Town01' or self._map.name == 'Town02':
++        if osp.basename(self._map.name) == 'Town01' or osp.basename(self._map.name) == 'Town02':
+             return self._is_light_red_europe_style(lights_list)
+         else:
+             return self._is_light_red_us_style(lights_list)
+@@ -266,7 +266,7 @@ class Agent(object):
+ 
+ 
+     def _world_to_pixel(self, location, offset=(0, 0)):
+-        world_offset = WORLD_OFFSETS[self._map.name]
++        world_offset = WORLD_OFFSETS[osp.basename(self._map.name)]
+         x = PIXELS_PER_METER * (location.x - world_offset[0])
+         y = PIXELS_PER_METER * (location.y - world_offset[1])
+         return [int(x - offset[0]), int(y - offset[1])]
+diff --git a/benchmark/__init__.py b/benchmark/__init__.py
+index 70ee576..72d9228 100644
+--- a/benchmark/__init__.py
++++ b/benchmark/__init__.py
+@@ -137,6 +137,7 @@ _add('NoCrashTown02_noweather_regular', weathers=[1], n_vehicles=15, n_pedestria
+ _add('NoCrashTown02_noweather_dense', weathers=[1], n_vehicles=70, n_pedestrians=200)
+ 
+ _add('StraightTown01-noweather', n_vehicles=0, weathers=[1])
++_add('StraightTown01-rain', n_vehicles=0, weathers=[6])
+ _add('TurnTown01-noweather', n_vehicles=0, weathers=[1])
+ _add('FullTown01-noweather-nav', n_vehicles=0, weathers=[1])
+ _add('FullTown01-noweather', n_vehicles=20, weathers=[1])
+diff --git a/benchmark/run_benchmark.py b/benchmark/run_benchmark.py
+index 5f6d9d1..f2b4f8d 100644
+--- a/benchmark/run_benchmark.py
++++ b/benchmark/run_benchmark.py
+@@ -237,7 +237,7 @@ def run_benchmark(agent_maker, env, benchmark_dir, seed, autopilot, resume, max_
+ 
+         result, diagnostics = run_single(env, weather, start, target, agent_maker, seed, autopilot, show=show)
+ 
+-        summary = summary.append(result, ignore_index=True)
++        summary = pd.concat([summary, pd.DataFrame([result])], ignore_index=True)
+ 
+         # Do this every timestep just in case.
+         pd.DataFrame(summary).to_csv(summary_csv, index=False)
+diff --git a/bird_view/utils/bz_utils/saver.py b/bird_view/utils/bz_utils/saver.py
+index 0a31bd9..b0bdfb7 100644
+--- a/bird_view/utils/bz_utils/saver.py
++++ b/bird_view/utils/bz_utils/saver.py
+@@ -60,8 +60,7 @@ class Experiment(object):
+         self.log_dir = Path(log_dir).resolve()
+         self.log_dir.mkdir(parents=True, exist_ok=True)
+ 
+-        for i in self._log._handlers:
+-            self._log.remove(i)
++        self._log.remove()
+ 
+         self._writer_train = SummaryWriter(str(self.log_dir / 'train'))
+         self._writer_val = SummaryWriter(str(self.log_dir / 'val'))
+diff --git a/bird_view/utils/carla_utils.py b/bird_view/utils/carla_utils.py
+index 6d21f37..d3c3c7b 100644
+--- a/bird_view/utils/carla_utils.py
++++ b/bird_view/utils/carla_utils.py
+@@ -324,14 +324,14 @@ class TrafficTracker(object):
+ 
+     @staticmethod
+     def line_line_intersect(p, r, q, s):
+-        r_cross_s = np.cross(r, s)
++        r_cross_s = (r[0]*s[1] - r[1]*s[0])
+         q_minus_p = q - p
+ 
+         if abs(r_cross_s) < 1e-3:
+             return False
+ 
+-        t = np.cross(q_minus_p, s) / r_cross_s
+-        u = np.cross(q_minus_p, r) / r_cross_s
++        t = (q_minus_p[0]*s[1] - q_minus_p[1]*s[0]) / r_cross_s
++        u = (q_minus_p[0]*r[1] - q_minus_p[1]*r[0]) / r_cross_s
+ 
+         if t >= 0.0 and t <= 1.0 and u >= 0.0 and u <= 1.0:
+             return True
+@@ -415,7 +415,7 @@ class CarlaWrapper(object):
+                 vehicle = self._world.try_spawn_actor(blueprint, np.random.choice(spawn_points))
+ 
+             vehicle.set_autopilot(True)
+-            vehicle.start_dtcrowd()
++            pass  # Removed legacy dtcrowd API
+ 
+             self._actor_dict['vehicle'].append(vehicle)
+ 
+@@ -524,7 +524,7 @@ class CarlaWrapper(object):
+     def spawn_player(self):
+         self._player = self._world.spawn_actor(self._vehicle_bp, self._start_pose)
+         self._player.set_autopilot(False)
+-        self._player.start_dtcrowd()
++        pass  # Removed legacy dtcrowd API
+         self._actor_dict['player'].append(self._player)
+         
+ 
+@@ -604,7 +604,7 @@ class CarlaWrapper(object):
+     def clean_up(self):
+         for vehicle in self._actor_dict['vehicle']:
+             # continue
+-            vehicle.stop_dtcrowd()
++            pass  # Removed legacy dtcrowd API
+         
+         for controller in self._actor_dict['ped_controller']:
+             controller.stop()
+@@ -622,7 +622,7 @@ class CarlaWrapper(object):
+         self._time_start = time.time()
+         
+         if self._player:
+-            self._player.stop_dtcrowd()
++            pass  # Removed legacy dtcrowd API
+         self._player = None
+ 
+         # Clean-up cameras
+diff --git a/data_collector.py b/data_collector.py
+index 5a82ac1..bc686dc 100644
+--- a/data_collector.py
++++ b/data_collector.py
+@@ -167,7 +167,7 @@ def get_episode(env, params):
+     progress = tqdm.tqdm(range(params.frames_per_episode), desc='Frame')
+     start, target = env.pose_tasks[np.random.randint(len(env.pose_tasks))]
+     env_params = {
+-            'weather': np.random.choice(list(cu.TRAIN_WEATHERS.keys())),
++            'weather': 'clear_noon', #np.random.choice(list(cu.TRAIN_WEATHERS.keys())),
+             'start': start,
+             'target': target,
+             'n_pedestrians': params.n_pedestrians,
+@@ -206,6 +206,11 @@ def get_episode(env, params):
+ 
+     progress.close()
+ 
++    print("\nEpisode summary:")
++    print("Collected frames:", len(data))
++    print("Destination reached:", env.is_success())
++    print("Collision:", env.collided)
++
+     if (not env.is_success() and not env.collided) or len(data) < 500:
+         return None
+ 
+diff --git a/training/train_birdview.py b/training/train_birdview.py
+index 7853a56..0d3e48a 100644
+--- a/training/train_birdview.py
++++ b/training/train_birdview.py
+@@ -20,7 +20,7 @@ except IndexError as e:
+ import utils.bz_utils as bzu
+ 
+ from models.birdview import BirdViewPolicyModelSS
+-from train_util import one_hot
++from utils.train_utils import one_hot
+ from utils.datasets.birdview_lmdb import get_birdview as load_data
+ 
+ 
+@@ -185,8 +185,8 @@ def train(config):
+ if __name__ == '__main__':
+     parser = argparse.ArgumentParser()
+     parser.add_argument('--log_dir', required=True)
+-    parser.add_argument('--log_iterations', default=1000)
+-    parser.add_argument('--max_epoch', default=1000)
++    parser.add_argument('--log_iterations', type=int, default=1000)
++    parser.add_argument('--max_epoch', type=int, default=1000)
+ 
+     # Dataset.
+     parser.add_argument('--dataset_dir', default='/raid0/dian/carla_0.9.6_data')
+diff --git a/training/train_image_phase0.py b/training/train_image_phase0.py
+index f6929de..5b542e0 100644
+--- a/training/train_image_phase0.py
++++ b/training/train_image_phase0.py
+@@ -22,7 +22,7 @@ import utils.bz_utils as bzu
+ 
+ from models.birdview import BirdViewPolicyModelSS
+ from models.image import ImagePolicyModelSS
+-from train_util import one_hot
++from utils.train_utils import one_hot
+ from utils.datasets.image_lmdb import get_image as load_data
+ 
+ BACKBONE = 'resnet34'
+@@ -244,8 +244,8 @@ def train(config):
+ if __name__ == '__main__':
+     parser = argparse.ArgumentParser()
+     parser.add_argument('--log_dir', required=True)
+-    parser.add_argument('--log_iterations', default=1000)
+-    parser.add_argument('--max_epoch', default=2)
++    parser.add_argument('--log_iterations', type=int, default=1000)
++    parser.add_argument('--max_epoch', type=int, default=2)
+ 
+     # Model
+     parser.add_argument('--pretrained', action='store_true')
+diff --git a/training/train_image_phase1.py b/training/train_image_phase1.py
+index 14d299b..c65d85e 100644
+--- a/training/train_image_phase1.py
++++ b/training/train_image_phase1.py
+@@ -21,7 +21,7 @@ import utils.bz_utils as bzu
+ 
+ from models.birdview import BirdViewPolicyModelSS
+ from models.image import ImagePolicyModelSS
+-from train_util import one_hot
++from utils.train_utils import one_hot
+ from utils.datasets.image_lmdb import get_image as load_data
+ 
+ BACKBONE = 'resnet34'
+@@ -169,7 +169,7 @@ def train_or_eval(coord_converter, criterion, net, teacher_net, data, optim, is_
+     tick = time.time()
+     
+     import torch.distributions as tdist
+-    noiser = tdist.Normal(torch.tensor(0.0), torch.tensor(config['speed_noise']))
++    noiser = tdist.Normal(torch.tensor(0.0), torch.tensor(config['speed_noise'])) if config['speed_noise'] > 0 else None
+ 
+     for i, (rgb_image, birdview, location, command, speed) in iterator:
+         rgb_image = rgb_image.to(config['device'])
+@@ -243,7 +243,7 @@ def train(config):
+     ).to(config['device'])
+     net.load_state_dict(torch.load(config['phase0_ckpt']))
+ 
+-    teacher_net = BirdViewPolicyModelSS(teacher_config['model_args']['backbone'], pretrained=True, all_branch=True).to(config['device'])
++    teacher_net = BirdViewPolicyModelSS(teacher_config['model_args']['backbone'], pretrained=False, all_branch=True).to(config['device'])
+     teacher_net.load_state_dict(torch.load(config['teacher_args']['model_path']))
+     teacher_net.eval()
+ 
+@@ -266,8 +266,8 @@ def train(config):
+ if __name__ == '__main__':
+     parser = argparse.ArgumentParser()
+     parser.add_argument('--log_dir', required=True)
+-    parser.add_argument('--log_iterations', default=1000)
+-    parser.add_argument('--max_epoch', default=256)
++    parser.add_argument('--log_iterations', type=int, default=1000)
++    parser.add_argument('--max_epoch', type=int, default=256)
+ 
+     # Model
+     parser.add_argument('--pretrained', action='store_true')

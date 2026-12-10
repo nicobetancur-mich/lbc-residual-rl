@@ -165,9 +165,38 @@ class NoisyAgent(RoamingAgentMine):
 def get_episode(env, params):
     data = list()
     progress = tqdm.tqdm(range(params.frames_per_episode), desc='Frame')
-    start, target = env.pose_tasks[np.random.randint(len(env.pose_tasks))]
+    n_spawn_points = len(env._map.get_spawn_points())
+
+    valid_tasks = [
+        (start, target)
+        for start, target in env.pose_tasks
+        if 0 <= start < n_spawn_points
+        and 0 <= target < n_spawn_points
+        and start != target
+    ]
+
+    if params.exclude_routes:
+        excluded = {
+            tuple(map(int, route.split(':')))
+            for route in params.exclude_routes.split(',')
+        }
+
+        valid_tasks = [
+            (start, target)
+            for start, target in valid_tasks
+            if (start, target) not in excluded
+        ]
+
+    if not valid_tasks:
+        raise RuntimeError("No valid routes for the current CARLA map")
+
+    print(f"Spawn points: {n_spawn_points}")
+    print(f"Valid routes: {len(valid_tasks)}/{len(env.pose_tasks)}")
+
+    start, target = valid_tasks[np.random.randint(len(valid_tasks))]
+    print(f"Selected route: {start} -> {target}")
     env_params = {
-            'weather': np.random.choice(list(cu.TRAIN_WEATHERS.keys())),
+            'weather': 'clear_noon', #np.random.choice(list(cu.TRAIN_WEATHERS.keys())),
             'start': start,
             'target': target,
             'n_pedestrians': params.n_pedestrians,
@@ -206,7 +235,12 @@ def get_episode(env, params):
 
     progress.close()
 
-    if (not env.is_success() and not env.collided) or len(data) < 500:
+    print("\nEpisode summary:")
+    print("Collected frames:", len(data))
+    print("Destination reached:", env.is_success())
+    print("Collision:", env.collided)
+
+    if not env.is_success() or env.collided or len(data) < 500:
         return None
 
     return data
@@ -268,6 +302,7 @@ if __name__ == '__main__':
     parser.add_argument('--nodisplay', action='store_true', default=False)
     parser.add_argument('--port', type=int, default=2000)
 
+    parser.add_argument('--exclude_routes', type=str, default='')
     params = parser.parse_args()
 
     main(params)

@@ -20,7 +20,7 @@ except IndexError as e:
 import utils.bz_utils as bzu
 
 from models.birdview import BirdViewPolicyModelSS
-from train_util import one_hot
+from utils.train_utils import one_hot
 from utils.datasets.birdview_lmdb import get_birdview as load_data
 
 
@@ -185,8 +185,8 @@ def train(config):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--log_dir', required=True)
-    parser.add_argument('--log_iterations', default=1000)
-    parser.add_argument('--max_epoch', default=1000)
+    parser.add_argument('--log_iterations', type=int, default=1000)
+    parser.add_argument('--max_epoch', type=int, default=1000)
 
     # Dataset.
     parser.add_argument('--dataset_dir', default='/raid0/dian/carla_0.9.6_data')

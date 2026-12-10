@@ -324,14 +324,14 @@ class TrafficTracker(object):
 
     @staticmethod
     def line_line_intersect(p, r, q, s):
-        r_cross_s = np.cross(r, s)
+        r_cross_s = (r[0]*s[1] - r[1]*s[0])
         q_minus_p = q - p
 
         if abs(r_cross_s) < 1e-3:
             return False
 
-        t = np.cross(q_minus_p, s) / r_cross_s
-        u = np.cross(q_minus_p, r) / r_cross_s
+        t = (q_minus_p[0]*s[1] - q_minus_p[1]*s[0]) / r_cross_s
+        u = (q_minus_p[0]*r[1] - q_minus_p[1]*r[0]) / r_cross_s
 
         if t >= 0.0 and t <= 1.0 and u >= 0.0 and u <= 1.0:
             return True
@@ -371,6 +371,7 @@ class CarlaWrapper(object):
         self.col_threshold = col_threshold
         self.collided = False
         self._collided_frame_number = -1
+        self._collision_event = None
 
         self.invaded = False
         self._invaded_frame_number = -1
@@ -415,7 +416,7 @@ class CarlaWrapper(object):
                 vehicle = self._world.try_spawn_actor(blueprint, np.random.choice(spawn_points))
 
             vehicle.set_autopilot(True)
-            vehicle.start_dtcrowd()
+            pass  # Removed legacy dtcrowd API
 
             self._actor_dict['vehicle'].append(vehicle)
 
@@ -524,7 +525,7 @@ class CarlaWrapper(object):
     def spawn_player(self):
         self._player = self._world.spawn_actor(self._vehicle_bp, self._start_pose)
         self._player.set_autopilot(False)
-        self._player.start_dtcrowd()
+        pass  # Removed legacy dtcrowd API
         self._actor_dict['player'].append(self._player)
         
 
@@ -604,7 +605,7 @@ class CarlaWrapper(object):
     def clean_up(self):
         for vehicle in self._actor_dict['vehicle']:
             # continue
-            vehicle.stop_dtcrowd()
+            pass  # Removed legacy dtcrowd API
         
         for controller in self._actor_dict['ped_controller']:
             controller.stop()
@@ -622,7 +623,7 @@ class CarlaWrapper(object):
         self._time_start = time.time()
         
         if self._player:
-            self._player.stop_dtcrowd()
+            pass  # Removed legacy dtcrowd API
         self._player = None
 
         # Clean-up cameras
@@ -680,6 +681,7 @@ class CarlaWrapper(object):
         # Collisions.
         self.collided = False
         self._collided_frame_number = -1
+        self._collision_event = None
 
         collision_sensor = self._world.spawn_actor(
                 self._blueprints.find('sensor.other.collision'),
@@ -710,8 +712,31 @@ class CarlaWrapper(object):
         intensity = np.linalg.norm([impulse.x, impulse.y, impulse.z])
 
         if intensity > _self.col_threshold:
+            transform = _self._player.get_transform()
+            location = transform.location
+
+            other = event.other_actor
+
             _self.collided = True
             _self._collided_frame_number = event.frame_number
+
+            _self._collision_event = {
+                "frame": int(event.frame_number),
+                "x": float(location.x),
+                "y": float(location.y),
+                "z": float(location.z),
+                "yaw": float(transform.rotation.yaw),
+                "other_actor_id": int(other.id),
+                "other_actor_type": str(other.type_id),
+                "other_x": float(other.get_transform().location.x),
+                "other_y": float(other.get_transform().location.y),
+                "other_z": float(other.get_transform().location.z),
+                "other_yaw": float(other.get_transform().rotation.yaw),
+                "other_bbox_extent_x": float(other.bounding_box.extent.x),
+                "other_bbox_extent_y": float(other.bounding_box.extent.y),
+                "other_bbox_extent_z": float(other.bounding_box.extent.z),
+                "impulse": float(intensity),
+            }
 
     @staticmethod
     def _on_invasion(weakself, event):

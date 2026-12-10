@@ -1,0 +1,9 @@
+{
+  "configuration": "E",
+  "base_configuration": "D",
+  "max_heading_deg": 10.0,
+  "max_bend_m": 1.0,
+  "max_speed_scale": 0.2,
+  "training_steps": 204800,
+  "seed": 42
+}

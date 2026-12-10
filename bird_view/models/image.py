@@ -121,7 +121,7 @@ class ImageAgent(Agent):
         
         self.last_brake = -1
 
-    def run_step(self, observations, teaching=False):
+    def predict_waypoints(self, observations):
         rgb = observations['rgb'].copy()
         speed = np.linalg.norm(observations['velocity'])
         _cmd = int(observations['command'])
@@ -155,6 +155,21 @@ class ImageAgent(Agent):
             targets.append([dist * np.cos(angle), dist * np.sin(angle)])
 
         targets = np.array(targets)
+
+        return targets, model_pred, pixel_pred
+
+    def refine_waypoints(self, targets, residual=None):
+        refined = targets.copy()
+
+        if residual is not None:
+            residual = np.asarray(residual).reshape(STEPS, 2)
+            refined[1:] += residual
+
+        return refined
+
+    def waypoints_to_control(self, targets, observations, model_pred):
+        speed = np.linalg.norm(observations['velocity'])
+        _cmd = int(observations['command'])
 
         target_speed = np.linalg.norm(targets[:-1] - targets[1:], axis=1).mean() / (self.gap * DT)
         
@@ -190,10 +205,24 @@ class ImageAgent(Agent):
                 }
         
         control = self.postprocess(steer, throttle, brake)
+
+        return control
+
+    def run_step(self, observations, teaching=False, residual=None):
+        targets, model_pred, pixel_pred = self.predict_waypoints(
+            observations
+        )
+
+        targets = self.refine_waypoints(targets, residual)
+
+        control = self.waypoints_to_control(
+            targets, observations, model_pred
+        )
+
         if teaching:
             return control, pixel_pred
-        else:
-            return control
+
+        return control
 
     def unproject(self, output, world_y=1.4, fov=90):
 

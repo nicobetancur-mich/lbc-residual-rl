@@ -1,0 +1,61 @@
+{
+  "models": {
+    "PHASE2_C_200K": [
+      "runs/phase2/C_seed42_200k/final_model.zip",
+      false
+    ]
+  },
+  "routes": [
+    [
+      141,
+      185
+    ],
+    [
+      224,
+      83
+    ],
+    [
+      105,
+      79
+    ],
+    [
+      201,
+      129
+    ],
+    [
+      56,
+      40
+    ],
+    [
+      200,
+      15
+    ],
+    [
+      32,
+      119
+    ],
+    [
+      187,
+      62
+    ],
+    [
+      168,
+      151
+    ],
+    [
+      130,
+      39
+    ]
+  ],
+  "max_steps": 2000,
+  "visual_features": true,
+  "junction_route_tracking": false,
+  "lane_reward_weight": 0.5,
+  "invasion_penalty": 2.0,
+  "lateral_lane_reward": false,
+  "seeds": [
+    42,
+    43,
+    44
+  ]
+}

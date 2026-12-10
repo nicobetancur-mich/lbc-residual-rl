@@ -95,9 +95,18 @@ class PointGoalSuite(BaseSuite):
                 self._viz_queue.queue.clear()
 
     def is_failure(self):
-        if self.timestamp_active >= self._timeout or self._tick >= 10000:
+        rotation = self._player.get_transform().rotation
+
+        if abs(rotation.roll) > 60.0 or abs(rotation.pitch) > 60.0:
+            print("[FAILURE] Vehicle rollover detected.", flush=True)
             return True
-        elif self.col_is_failure and self.collided:
+
+        if self.collided:
+            print("[FAILURE] Vehicle collision detected.", flush=True)
+            return True
+
+        if self.timestamp_active >= self._timeout or self._tick >= 10000:
+            print("[FAILURE] Route timeout.", flush=True)
             return True
 
         return False

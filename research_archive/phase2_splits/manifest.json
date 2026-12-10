@@ -1,0 +1,671 @@
+{
+  "seed": 53502,
+  "map": "Carla/Maps/Town01",
+  "records": [
+    {
+      "split": "test",
+      "start": 12,
+      "target": 128,
+      "length": 99.99999472885499,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "test",
+      "start": 211,
+      "target": 65,
+      "length": 250.55243706057934,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "test",
+      "start": 33,
+      "target": 245,
+      "length": 172.9067602771628,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "test",
+      "start": 157,
+      "target": 58,
+      "length": 245.53972752896766,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "test",
+      "start": 169,
+      "target": 25,
+      "length": 166.8597994728976,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "test",
+      "start": 204,
+      "target": 242,
+      "length": 193.9025233228012,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "test",
+      "start": 48,
+      "target": 35,
+      "length": 188.35977238454058,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "test",
+      "start": 186,
+      "target": 202,
+      "length": 234.6308561528176,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "test",
+      "start": 24,
+      "target": 76,
+      "length": 110.00000799326224,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "test",
+      "start": 57,
+      "target": 212,
+      "length": 318.1473493599744,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "validation",
+      "start": 141,
+      "target": 185,
+      "length": 165.95705713937522,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "validation",
+      "start": 224,
+      "target": 83,
+      "length": 240.04399392069072,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "validation",
+      "start": 105,
+      "target": 79,
+      "length": 296.5342685897211,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "validation",
+      "start": 201,
+      "target": 129,
+      "length": 260.1318591908114,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "validation",
+      "start": 56,
+      "target": 40,
+      "length": 236.6108675502216,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "validation",
+      "start": 200,
+      "target": 15,
+      "length": 283.8513086713684,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "validation",
+      "start": 32,
+      "target": 119,
+      "length": 141.72698606019355,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "validation",
+      "start": 187,
+      "target": 62,
+      "length": 136.50264022136744,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "validation",
+      "start": 168,
+      "target": 151,
+      "length": 172.4999700530899,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "validation",
+      "start": 130,
+      "target": 39,
+      "length": 267.7456589150998,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 114,
+      "target": 94,
+      "length": 157.45489270766598,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 144,
+      "target": 234,
+      "length": 319.15182256537844,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 251,
+      "target": 96,
+      "length": 289.8731965438828,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 158,
+      "target": 74,
+      "length": 265.29601968251154,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 148,
+      "target": 219,
+      "length": 241.64898868919482,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 59,
+      "target": 254,
+      "length": 300.6441955319805,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 23,
+      "target": 8,
+      "length": 340.2960202902607,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 184,
+      "target": 143,
+      "length": 141.556237514237,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 158,
+      "target": 92,
+      "length": 120.63359780513737,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 38,
+      "target": 164,
+      "length": 296.8313504940028,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 203,
+      "target": 140,
+      "length": 307.29488939423186,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 170,
+      "target": 97,
+      "length": 203.82441647303193,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 3,
+      "target": 254,
+      "length": 158.75246722926786,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 104,
+      "target": 111,
+      "length": 196.58099237302793,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 120,
+      "target": 93,
+      "length": 336.4666187204359,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 232,
+      "target": 221,
+      "length": 329.3564941406997,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 227,
+      "target": 184,
+      "length": 167.497171155156,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 38,
+      "target": 82,
+      "length": 115.82252248734841,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 167,
+      "target": 8,
+      "length": 267.79602005072445,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 0,
+      "target": 124,
+      "length": 304.62344445404517,
+      "commands": [
+        "LANEFOLLOW",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 166,
+      "target": 80,
+      "length": 67.4999697062188,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 74,
+      "target": 208,
+      "length": 321.2891068859233,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "RIGHT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 85,
+      "target": 100,
+      "length": 201.16286825345946,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT",
+        "STRAIGHT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 243,
+      "target": 85,
+      "length": 218.99829911051813,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 75,
+      "target": 241,
+      "length": 199.9999665558381,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 59,
+      "target": 23,
+      "length": 67.50000022253953,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 241,
+      "target": 162,
+      "length": 271.4982909356022,
+      "commands": [
+        "LANEFOLLOW",
+        "LEFT"
+      ],
+      "kind": "turn"
+    },
+    {
+      "split": "train",
+      "start": 254,
+      "target": 246,
+      "length": 109.99999572145848,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 55,
+      "target": 235,
+      "length": 214.9599863094915,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 219,
+      "target": 78,
+      "length": 302.74588264392605,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 137,
+      "target": 45,
+      "length": 69.99999260101468,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 84,
+      "target": 20,
+      "length": 147.4999928575475,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 203,
+      "target": 183,
+      "length": 287.03898971943636,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 135,
+      "target": 138,
+      "length": 102.4999949701606,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 118,
+      "target": 63,
+      "length": 259.00264443847186,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 117,
+      "target": 70,
+      "length": 149.1998743975792,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 238,
+      "target": 44,
+      "length": 264.5900222835214,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 181,
+      "target": 234,
+      "length": 177.50283174857864,
+      "commands": [
+        "LANEFOLLOW"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 148,
+      "target": 118,
+      "length": 117.64916314499928,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    },
+    {
+      "split": "train",
+      "start": 184,
+      "target": 145,
+      "length": 154.05623758543953,
+      "commands": [
+        "LANEFOLLOW",
+        "STRAIGHT"
+      ],
+      "kind": "nonturn"
+    }
+  ]
+}

@@ -175,6 +175,7 @@ def run_single(env, weather, start, target, agent_maker, seed, autopilot, show=F
         agent.set_route(env._start_pose.location, env._target_pose.location)
 
     diagnostics = list()
+    stuck_ticks = 0
     result = {
             'weather': weather,
             'start': start, 'target': target,
@@ -194,8 +195,23 @@ def run_single(env, weather, start, target, agent_maker, seed, autopilot, show=F
         diagnostic.pop('viz_img')
         diagnostics.append(diagnostic)
 
-        if env.is_failure() or env.is_success():
-            result['success'] = env.is_success()
+        speed = np.linalg.norm(observations['velocity'])
+
+        if speed < 0.1 and control.throttle > 0.2:
+            stuck_ticks += 1
+        else:
+            stuck_ticks = 0
+
+        stuck = stuck_ticks >= 30
+
+        if stuck:
+            print("[FAILURE] Vehicle stuck despite throttle.", flush=True)
+
+        failed = env.is_failure() or stuck
+        succeeded = env.is_success()
+
+        if failed or succeeded:
+            result['success'] = succeeded and not failed
             result['total_lights_ran'] = env.traffic_tracker.total_lights_ran
             result['total_lights'] = env.traffic_tracker.total_lights
             result['collided'] = env.collided
@@ -214,7 +230,25 @@ def run_benchmark(agent_maker, env, benchmark_dir, seed, autopilot, resume, max_
     diagnostics_dir.mkdir(parents=True, exist_ok=True)
 
     summary = list()
-    total = len(list(env.all_tasks))
+    n_spawn_points = len(env._map.get_spawn_points())
+    all_tasks = list(env.all_tasks)
+
+    valid_tasks = []
+
+    for weather, (start, target), run_name in all_tasks:
+        if (
+            0 <= start < n_spawn_points
+            and 0 <= target < n_spawn_points
+            and start != target
+        ):
+            valid_tasks.append((weather, (start, target), run_name))
+        else:
+            print(f"Skipping invalid route: {start} -> {target}")
+
+    total = len(valid_tasks)
+
+    print(f"Available spawn points: {n_spawn_points}")
+    print(f"Valid benchmark tasks: {total}/{len(all_tasks)}")
 
     if summary_csv.exists() and resume:
         summary = pd.read_csv(summary_csv)
@@ -223,7 +257,7 @@ def run_benchmark(agent_maker, env, benchmark_dir, seed, autopilot, resume, max_
 
     num_run = 0
 
-    for weather, (start, target), run_name in tqdm.tqdm(env.all_tasks, total=total):
+    for weather, (start, target), run_name in tqdm.tqdm(valid_tasks, total=total):
         if resume and len(summary) > 0 and ((summary['start'] == start) \
                        & (summary['target'] == target) \
                        & (summary['weather'] == weather)).any():
@@ -237,7 +271,7 @@ def run_benchmark(agent_maker, env, benchmark_dir, seed, autopilot, resume, max_
 
         result, diagnostics = run_single(env, weather, start, target, agent_maker, seed, autopilot, show=show)
 
-        summary = summary.append(result, ignore_index=True)
+        summary = pd.concat([summary, pd.DataFrame([result])], ignore_index=True)
 
         # Do this every timestep just in case.
         pd.DataFrame(summary).to_csv(summary_csv, index=False)

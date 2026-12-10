@@ -63,3 +63,40 @@ coverage.xml
 
 # Sphinx documentation
 docs/_build/
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Training data and outputs
+/data/
+/runs/
+/datasets/
+*.lmdb
+*.th
+*.pt
+*.pth
+*.zip
+*.tar.gz
+events.out.tfevents.*
+
+# Local configuration and secrets
+.env
+.env.*
+*.pem
+
+# Temporary files
+*.bak
+
+# Development backups
+/milestone_backup/
+*.py.before_*
+*.py.pre_*
+*.py.threshold_*
+
+# Generated videos and arrays
+*.avi
+*.mp4
+*.npy

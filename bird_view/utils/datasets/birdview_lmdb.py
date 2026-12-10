@@ -199,7 +199,7 @@ class BiasedBirdViewDataset(BirdViewDataset):
 
     def __getitem__(self, idx):
         cmd = np.random.choice(self._choices, p=self._weights)
-        [_idx] = random.sample(self.cmd_map[cmd], 1)
+        [_idx] = random.sample(sorted(self.cmd_map[cmd]), 1)
         return super(BiasedBirdViewDataset, self).__getitem__(_idx)
 
 

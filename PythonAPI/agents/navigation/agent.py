@@ -59,7 +59,7 @@ class Agent(object):
             except RuntimeError as e:
                 print(e)
 
-        self._road_map = imread(osp.join(osp.dirname(__file__), '%s.png' % self._map.name))
+        self._road_map = imread(osp.join(osp.dirname(__file__), '%s.png' % osp.basename(self._map.name)))
 
     def run_step(self, inputs=None, debug=False):
         """
@@ -87,7 +87,7 @@ class Agent(object):
                  - traffic_light is the object itself or None if there is no
                    red traffic light affecting us
         """
-        if self._map.name == 'Town01' or self._map.name == 'Town02':
+        if osp.basename(self._map.name) == 'Town01' or osp.basename(self._map.name) == 'Town02':
             return self._is_light_red_europe_style(lights_list)
         else:
             return self._is_light_red_us_style(lights_list)
@@ -266,7 +266,7 @@ class Agent(object):
 
 
     def _world_to_pixel(self, location, offset=(0, 0)):
-        world_offset = WORLD_OFFSETS[self._map.name]
+        world_offset = WORLD_OFFSETS[osp.basename(self._map.name)]
         x = PIXELS_PER_METER * (location.x - world_offset[0])
         y = PIXELS_PER_METER * (location.y - world_offset[1])
         return [int(x - offset[0]), int(y - offset[1])]

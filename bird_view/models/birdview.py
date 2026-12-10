@@ -158,7 +158,7 @@ class BirdViewAgent(Agent):
         throttle = self.speed_control.step(target_speed - speed)
         brake = 0.0
 
-        if target_speed < 1.0:
+        if target_speed < 0.5:
             steer = 0.0
             throttle = 0.0
             brake = 1.0
@@ -168,6 +168,21 @@ class BirdViewAgent(Agent):
         self.debug['target_speed'] = target_speed
 
         control = self.postprocess(steer, throttle, brake)
+
+        self._debug_count = getattr(self, '_debug_count', 0) + 1
+
+        if self._debug_count <= 20 or self._debug_count % 50 == 0:
+            print(
+                f"[CONTROL] step={self._debug_count} "
+                f"speed={speed:.4f} "
+                f"target_speed={target_speed:.4f} "
+                f"throttle={control.throttle:.4f} "
+                f"brake={control.brake:.4f} "
+                f"steer={control.steer:.4f}",
+                flush=True
+            )
+            print("Predicted waypoints (pixels):", _locations)
+
         if teaching:
             return control, _map_locations
         else:
