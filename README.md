@@ -209,25 +209,33 @@ Monitor training with `tensorboard --logdir runs/phase2`. Check `final_model.zip
 
 ## 5. Evaluate the controlled experiments
 
-All policies use deterministic PPO inference in the same evaluator. Each evaluation uses ten routes repeated three times (30 episodes per policy). The repetition labels are 42, 43, 44; these do not guarantee independently seeded simulator scenarios. Use fresh output directories for new evaluations to avoid accidentally reusing prior episode summaries.
+All policies use deterministic inference in the same evaluation environment. Each evaluation consists of ten routes repeated three times (30 episodes per policy). The repetition labels are 42, 43, and 44; these do not guarantee independently seeded simulator scenarios. Use fresh output directories for new evaluations.
+
+### Validation — 51,200 timesteps
 
 ```bash
 python -u -m residual_rl.evaluate_phase2 \
   --routes-file research_archive/phase2_splits/validation.txt \
   --repeats 3 --output runs/phase2/validation_evaluation
+```
 
-# Original extended validation was split into two jobs.
+### Validation — 204,800 timesteps
+
+```bash
 python -u -m residual_rl.evaluate_phase2_200k \
   --routes-file research_archive/phase2_splits/validation.txt \
   --repeats 3 --output runs/phase2/validation_200k
-python -u -m residual_rl.evaluate_phase2_C_200k \
-  --routes-file research_archive/phase2_splits/validation.txt \
-  --repeats 3 --output runs/phase2/validation_C_200k
+```
 
+### Test — 204,800 timesteps
+
+```bash
 python -u -m residual_rl.evaluate_phase2_test \
   --routes-file research_archive/phase2_splits/test.txt \
   --repeats 3 --output runs/phase2/test_200k
 ```
+
+Each evaluation compares the frozen LBC baseline against configurations A, B, C, and D, producing 150 episodes per evaluation set and 450 total controlled evaluation episodes.
 
 ## 6. Exploratory experiment E
 
