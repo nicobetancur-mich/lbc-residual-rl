@@ -345,25 +345,6 @@ python plot_closed_loop.py
 
 These scripts use recorded ego-frame predictions and world-frame vehicle positions, not generated illustrations. They select qualitative examples and are not representative statistical samples. Check each script's input paths before running.
 
-## 10. Limitations and artifact release checklist
-
-- One PPO training seed per configuration/budget; simulator behavior is not fully deterministic.
-- Town01 clear-weather experiments without NPC traffic do not establish cross-town, weather, or traffic generalization.
-- Original lane error can be zero inside junctions; full-route projection can produce extreme errors on route departures. Mean CTE depends on the portion of the route actually traversed.
-- E was developed after the controlled test was inspected. A new independent test split is needed for confirmation.
-- Normalized action penalties do not equalize physical residual magnitudes across parameterizations or action limits.
-- Some observed corrections are small and similar across frames. A fixed-bias control experiment would help distinguish state-dependent policy benefits from systematic bias correction.
-
-Before claiming exact end-to-end reproducibility, release the following alongside the source (e.g., a GitHub Release or an external research data archive):
-
-- Original frozen student `model-16.th` and `config.json`, teacher and phase-0 checkpoints/configs.
-- Original train/validation LMDB data or the exact collection commands, seeds, weather and episode manifest.
-- All original PPO final checkpoints and the V5 early checkpoint.
-- Final Python dependency lock (`python -m pip freeze`), Python version, simulator version and CUDA/PyTorch build information.
-- Raw evaluation summaries, trajectory/reference CSVs, training scalar exports, and SHA-256 checksums for released weights.
-- Final paper, poster, and author/contribution information approved by the team.
-
-Until these are available, the repository supports inspection and protocol reproduction, but exact numerical replication cannot be guaranteed.
 
 ## Attribution and license
 
