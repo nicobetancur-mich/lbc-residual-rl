@@ -102,20 +102,7 @@ PY
 
 Run only one training/evaluation process against this simulator at a time. For each new terminal, activate the environment and set `PYTHONPATH` again.
 
-## 2. Obtain or train the LBC baseline
-
-### Recommended: use the original trained student
-
-Place the original student weights and accompanying JSON configuration at:
-
-```text
-runs/student_phase1_town01_clear/model-16.th
-runs/student_phase1_town01_clear/config.json
-```
-
-The PPO trainer records the SHA-256 of the student weights in its run configuration. Compare the downloaded checkpoint against the archived configurations in `results/` before starting. Checkpoints are not currently provided by this README; they must be published separately by the project team.
-
-### Alternative: retrain the teacher and student
+## 2. Train the teacher and student
 
 The original study used Town01, clear weather, no NPC vehicles/pedestrians, and 39,232 raw training frames and 5,384 raw validation frames (38,607 and 5,284 usable samples). Five future waypoints were predicted with dataset gap 5. The collector should create independent LMDB episodes under `data/town01_clear/train` and `data/town01_clear/val`.
 
