@@ -20,16 +20,6 @@ flowchart LR
     C --> CARLA[CARLA vehicle]
 ```
 
-The student is trained through privileged teacher–student imitation learning. During reinforcement learning, the student and low-level controller remain unchanged. PPO observes five predicted waypoint coordinates, vehicle speed, a four-dimensional command encoding and 3,072 pooled visual features (3,087 inputs total). The policy either predicts ten independent coordinate offsets or three structured actions: heading, lateral bend and waypoint spacing.
-
-The structured transformation, with normalized actions in [-1, 1], is:
-
-- Rotate the original waypoints by the heading action times the heading limit.
-- Add a lateral bend proportional to `(i / 5)**2` for waypoint `i = 1,...,5`.
-- Multiply the transformed waypoints by `1 + 0.2 * spacing_action`.
-
-The difference between transformed and original waypoints is the residual. Zero action preserves the original predictions. The reward includes progress, tracking error, heading error, residual action cost, lane invasion, red-light violations, failure and success. Full-route tracking uses the CARLA planner route during training, not as an additional policy input.
-
 ## Repository layout
 
 | Path | Purpose |
